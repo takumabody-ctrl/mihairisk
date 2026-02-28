@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>未配リスク計算機 PRO | Answer Design Store</title>
+
+    <!-- PWA Settings (Inline Manifest) -->
+    <link rel="manifest"
+        href="data:application/manifest+json,{%22name%22:%22未配リスク計算機%22,%22short_name%22:%22未配リスク%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22#0D1117%22,%22theme_color%22:%22#0D1117%22,%22icons%22:[{%22src%22:%22data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚚</text></svg>%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22}]}">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0D1117">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2838/2838838.png">
+
+    <!-- Dependencies -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Noto+Sans+JP:wght@400;700;900&display=swap"
+        rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        midnight: '#0D1117',
+                        'midnight-card': '#161B22',
+                        'midnight-border': '#30363D',
+                        emerald: '#238636',
+                        rose: '#DA3633',
+                        amber: '#D29922',
+                        sky: '#58A6FF',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style type="text/tailwindcss">
+        @layer base {
+            body { @apply bg-midnight text-[#C9D1D9] font-sans antialiased overflow-hidden select-none touch-pan-y; }
+        }
+        
+        /* Glass Components */
+        .glass-card {
+            @apply bg-midnight-card border border-midnight-border rounded-2xl p-5 shadow-2xl relative overflow-hidden;
+        }
+
+        /* Gauge & Neons */
+        .neon-glow { filter: drop-shadow(0 0 12px currentColor); }
+        .text-neon { @apply font-black tracking-tighter; }
+
+        /* Inputs */
+        .input-pill {
+            @apply bg-midnight border border-midnight-border rounded-xl py-1.5 px-4 text-center text-lg font-black text-white focus:outline-none focus:ring-2 focus:ring-sky/50 transition-all;
+        }
+
+        /* Slider Styles */
+        input[type=range] { -webkit-appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { @apply w-full h-1.5 bg-[#21262D] rounded-full; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            @apply w-7 h-7 bg-white border-2 border-midnight-border rounded-full -mt-[11px] shadow-lg cursor-pointer;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+        }
+        input[type=range]:active::-webkit-slider-thumb { @apply scale-110 bg-sky border-sky; }
+
+        /* Buttons */
+        .btn-plus-minus {
+            @apply w-9 h-9 rounded-xl bg-[#21262D] border border-midnight-border flex items-center justify-center text-xl font-bold text-white active:scale-90 active:bg-[#30363D] transition-all;
+        }
+
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .safe-area-pt { padding-top: env(safe-area-inset-top); }
+        .safe-area-pb { padding-bottom: env(safe-area-inset-bottom); }
+    </style>
+</head>
+
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // JavaScript initialization wrapped to ensure DOM and dependencies are ready
+        const { useState, useEffect, useMemo } = React;
+
+        const App = () => {
+            // -- App State --
+            const [totalItems, setTotalItems] = useState(150);
+            const [startTime, setStartTime] = useState("08:00");
+            const [endTime, setEndTime] = useState("21:00");
+            const [completedItems, setCompletedItems] = useState(50);
+            const [expectedAbsence, setExpectedAbsence] = useState(10);
+
+            // -- Time Management --
+            const [realTime, setRealTime] = useState(new Date());
+            const [isSimMode, setIsSimMode] = useState(false);
+            const [simTime, setSimTime] = useState("");
+
+            useEffect(() => {
+                const timer = setInterval(() => setRealTime(new Date()), 1000);
+                return () => clearInterval(timer);
+            }, []);
+
+            const displayTime = useMemo(() => {
+                if (!isSimMode) return realTime;
+                const [h, m] = simTime.split(":").map(Number);
+                const d = new Date(realTime);
+                d.setHours(h, m, 0, 0);
+                return d;
+            }, [isSimMode, simTime, realTime]);
+
+            // -- Calculation Logic --
+            const stats = useMemo(() => {
+                const parseTime = (tStr) => {
+                    const [h, m] = tStr.split(":").map(Number);
+                    const d = new Date(displayTime);
+                    d.setHours(h, m, 0, 0);
+                    return d;
+                };
+
+                const start = parseTime(startTime);
+                const end = parseTime(endTime);
+
+                const elapsedH = Math.max(0.01, (displayTime - start) / 3600000);
+                const remainingH = Math.max(0.01, (end - displayTime) / 3600000);
+                const totalWorkingH = (end - start) / 3600000;
+
+                const currentPace = completedItems / elapsedH;
+                const remainingItems = Math.max(0, totalItems - completedItems - expectedAbsence);
+                const requiredPace = remainingItems / remainingH;
+
+                let risk = 0;
+                if (remainingItems === 0) risk = 0;
+                else risk = Math.min(100, Math.floor((requiredPace / Math.max(0.01, currentPace)) * 100));
+
+                const predictedAtEnd = Math.floor(currentPace * totalWorkingH);
+                const undeliveredCount = Math.max(0, remainingItems - Math.floor(currentPace * remainingH));
+
+                return {
+                    currentPace: Math.floor(currentPace),
+                    requiredPace: Math.ceil(requiredPace),
+                    undeliveredCount,
+                    risk,
+                    remainingMin: Math.floor(remainingH * 60)
+                };
+            }, [totalItems, startTime, endTime, completedItems, expectedAbsence, displayTime]);
+
+            // -- UI Helpers --
+            const getRiskColor = (risk) => {
+                if (risk >= 100) return "text-rose";
+                if (risk >= 80) return "text-amber";
+                return "text-emerald";
+            };
+
+            const getRiskColorClass = (risk) => {
+                if (risk >= 100) return "text-rose";
+                if (risk >= 80) return "text-amber";
+                return "text-emerald";
+            };
+
+            const getRiskBgClass = (risk) => {
+                if (risk >= 100) return "from-rose/10 to-rose/5 border-rose/30 shadow-rose/10";
+                if (risk >= 80) return "from-amber/10 to-amber/5 border-amber/30 shadow-amber/10";
+                return "from-emerald/10 to-emerald/5 border-emerald/30 shadow-emerald/10";
+            };
+
+            const toggleSimMode = () => {
+                if (!isSimMode) setSimTime(realTime.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }));
+                setIsSimMode(!isSimMode);
+            };
+
+            return (
+                <div className="flex flex-col h-screen max-w-lg mx-auto overflow-hidden bg-midnight safe-area-pt">
+                    {/* Header */}
+                    <header className="px-6 py-5 shrink-0 flex justify-between items-center border-b border-midnight-border z-20 bg-midnight">
+                        <div className="flex items-center gap-2">
+                            <span className="text-2xl">🚚</span>
+                            <h1 className="text-lg font-black tracking-tighter text-white">未配リスク計算機</h1>
+                        </div>
+                        <div className="text-right flex flex-col items-end">
+                            <div className="flex items-center gap-1.5 mb-1">
+                                <span className={isSimMode ? "bg-amber text-midnight text-[9px] px-1.5 rounded-sm font-black uppercase" : "bg-sky text-midnight text-[9px] px-1.5 rounded-sm font-black uppercase"}>
+                                    {isSimMode ? "SIM" : "REAL"}
+                                </span>
+                                {isSimMode && (
+                                    <button onClick={() => setIsSimMode(false)} className="text-[9px] font-bold text-slate-500 underline uppercase tracking-tighter">Reset</button>
+                                )}
+                            </div>
+                            <div onClick={toggleSimMode} className="cursor-pointer active:scale-95 transition-all">
+                                {!isSimMode ? (
+                                    <span className="text-2xl font-black text-white tabular-nums tracking-tighter border-b-2 border-dotted border-slate-700">
+                                        {realTime.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                ) : (
+                                    <input
+                                        type="time"
+                                        value={simTime}
+                                        onChange={(e) => setSimTime(e.target.value)}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="text-2xl font-black bg-transparent text-amber outline-none tabular-nums w-20 text-center border-b-2 border-amber"
+                                    />
+                                )}
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Content Scrollable */}
+                    <main className="flex-1 overflow-y-auto px-6 py-4 space-y-4 scrollbar-hide">
+
+                        {/* 1. TOP: BASE SETTINGS */}
+                        <section className="glass-card !bg-black/20 border-dashed !p-4">
+                            <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3 border-b border-midnight-border pb-1">Base Settings</h2>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="col-span-2">
+                                    <label className="text-[9px] font-black text-slate-400 uppercase ml-1">持ち出し総数</label>
+                                    <input type="number" value={totalItems} onChange={e => setTotalItems(Number(e.target.value))} className="input-pill w-full mt-1" />
+                                </div>
+                                <div>
+                                    <label className="text-[9px] font-black text-slate-400 uppercase ml-1">配送開始</label>
+                                    <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="input-pill !text-sm w-full mt-1" />
+                                </div>
+                                <div>
+                                    <label className="text-[9px] font-black text-slate-400 uppercase ml-1">終了指定</label>
+                                    <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="input-pill !text-sm w-full mt-1 border-rose/30" />
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* 2. MID: INPUT CONTROL */}
+                        <section className="glass-card space-y-6">
+                            <div>
+                                <div className="flex justify-between items-center mb-4">
+                                    <label className="text-[10px] font-black text-white uppercase tracking-[0.2em] flex items-center gap-2">📦 配達完了</label>
+                                    <div className="flex items-center gap-2">
+                                        <button onClick={() => setCompletedItems(Math.max(0, completedItems - 5))} className="btn-plus-minus">－</button>
+                                        <span className="w-10 text-center text-xl font-black text-sky tabular-nums">{completedItems}</span>
+                                        <button onClick={() => setCompletedItems(Math.min(totalItems, completedItems + 5))} className="btn-plus-minus">＋</button>
+                                    </div>
+                                </div>
+                                <input type="range" min="0" max={totalItems} value={completedItems} onChange={e => setCompletedItems(Number(e.target.value))} className="w-full" />
+                            </div>
+
+                            <div>
+                                <div className="flex justify-between items-center mb-4">
+                                    <label className="text-[10px] font-black text-white uppercase tracking-[0.2em] flex items-center gap-2">🛡️ 不在想定</label>
+                                    <div className="flex items-center gap-2">
+                                        <button onClick={() => setExpectedAbsence(Math.max(0, expectedAbsence - 1))} className="btn-plus-minus">－</button>
+                                        <span className="w-10 text-center text-xl font-black text-emerald tabular-nums">{expectedAbsence}</span>
+                                        <button onClick={() => setExpectedAbsence(Math.min(50, expectedAbsence + 1))} className="btn-plus-minus">＋</button>
+                                    </div>
+                                </div>
+                                <input type="range" min="0" max="50" value={expectedAbsence} onChange={e => setExpectedAbsence(Number(e.target.value))} className="w-full accent-emerald" />
+                            </div>
+                        </section>
+
+                        {/* 3. BTM: RISK & PACE */}
+                        <section className="glass-card flex flex-col items-center">
+                            <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-4">Final Prediction</span>
+
+                            <div className={`relative w-48 h-48 flex items-center justify-center ${getRiskColor(stats.risk)}`}>
+                                <svg className="absolute w-full h-full -rotate-90">
+                                    <circle cx="96" cy="96" r="85" fill="none" stroke="#21262D" strokeWidth="8" />
+                                    <circle
+                                        cx="96" cy="96" r="85" fill="none"
+                                        stroke="currentColor" strokeWidth="12"
+                                        strokeDasharray="534" strokeDashoffset={534 - (534 * stats.risk / 100)}
+                                        strokeLinecap="round"
+                                        className="neon-glow transition-all duration-1000 ease-out"
+                                    />
+                                </svg>
+                                <div className="text-center z-10">
+                                    <span className="text-5xl text-neon block">{stats.risk}<span className="text-xl ml-0.5">%</span></span>
+                                    <p className="text-[9px] font-black opacity-60 uppercase tracking-widest mt-1">{stats.risk >= 100 ? "Caution" : stats.risk >= 80 ? "Warning" : "Safe"}</p>
+                                </div>
+                            </div>
+
+                            <div className="mt-6 w-full grid grid-cols-2 gap-3">
+                                <div className="col-span-2 bg-midnight/50 p-3 rounded-xl border border-midnight-border flex flex-col items-center">
+                                    {stats.undeliveredCount > 0 ? (
+                                        <div className="text-rose text-center">
+                                            <p className="text-[8px] font-black uppercase mb-1">予測未配件数</p>
+                                            <span className="text-2xl font-black text-white">あと {stats.undeliveredCount} 個</span>
+                                        </div>
+                                    ) : (
+                                        <div className="text-emerald text-center">
+                                            <p className="text-[8px] font-black uppercase mb-1">配送予測</p>
+                                            <span className="text-2xl font-black text-white italic">完配見込</span>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="bg-midnight/50 p-2 rounded-xl border border-midnight-border flex flex-col items-center">
+                                    <span className="text-[7px] font-bold text-slate-500 uppercase">Avg Pace</span>
+                                    <span className="text-xl font-black text-white">{stats.currentPace}<span className="text-[8px] ml-1">件/h</span></span>
+                                </div>
+                                <div className="bg-midnight/50 p-2 rounded-xl border border-midnight-border flex flex-col items-center">
+                                    <span className="text-[7px] font-bold text-slate-500 uppercase">Required</span>
+                                    <span className={`text-xl font-black ${stats.requiredPace > stats.currentPace ? 'text-amber' : 'text-white'}`}>{stats.requiredPace}<span className="text-[8px] ml-1">件/h</span></span>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Footer Info */}
+                        <section className="pt-2 pb-10 space-y-4">
+                            <p className="text-[10px] text-slate-600 font-bold leading-relaxed text-center">
+                                時速<b>{stats.currentPace}件</b>のペースで残り<b>{Math.floor(stats.remainingMin / 60)}時間{stats.remainingMin % 60}分</b>稼働した場合の予測です。
+                            </p>
+                            <div className="flex flex-col items-center gap-3">
+                                <a href="mailto:support@answerdesign.store" className="text-[10px] font-black text-slate-400 bg-white/5 px-6 py-3 rounded-2xl hover:bg-white/10 active:scale-95 transition-all uppercase tracking-widest border border-white/5">
+                                    ✉️ 改善案を送る
+                                </a>
+                                <p className="text-[8px] font-black text-slate-700 tracking-[0.4em]">&copy; 2026 ANSWER DESIGN STORE</p>
+                            </div>
+                        </section>
+                    </main>
+
+                    {/* Safe Area Spacer */}
+                    <div className="shrink-0 h-[env(safe-area-inset-bottom)] bg-midnight"></div>
+                </div>
+            );
+        };
+
+        // Ensure script only runs after window load
+        window.addEventListener('load', () => {
+            const root = ReactDOM.createRoot(document.getElementById('root'));
+            root.render(<App />);
+        });
+    </script>
+</body>
+
+</html>
